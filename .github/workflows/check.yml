@@ -1,0 +1,85 @@
+name: hm-check
+
+on:
+  schedule:
+    # alle 5 Minuten, nicht zur vollen Stunde (dort verzoegert GitHub am staerksten)
+    - cron: '3-58/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'normal = nur pruefen, test = Testmeldung, probealarm = simulierter Alarm'
+        type: choice
+        default: test
+        options:
+          - normal
+          - test
+          - probealarm
+  push:
+    branches: [main]
+    paths:
+      - 'check.py'
+      - 'test_check.py'
+      - '.github/workflows/check.yml'
+      - 'trigger.txt'
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: hm-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Code holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git clone --quiet --depth 1 --branch main "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
+
+      - name: Selbsttest (nur nach Aenderungen)
+        if: github.event_name == 'push'
+        working-directory: repo
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          if [ -f check.py ] && [ -f test_check.py ]; then
+            python3 -m unittest discover -s . -p 'test_*.py'
+          else
+            echo "Selbsttest uebersprungen, Dateien fehlen noch."
+          fi
+
+      - name: Boerse pruefen
+        working-directory: repo
+        env:
+          PYTHONUTF8: '1'
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          if [ -f check.py ]; then
+            python3 check.py
+          else
+            echo "::warning::check.py fehlt noch im Repo."
+          fi
+
+      - name: Status sichern
+        if: always()
+        working-directory: repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json 2>/dev/null || exit 0
+          if git diff --cached --quiet; then
+            echo "Status unveraendert."
+            exit 0
+          fi
+          git commit --quiet -m "status $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --quiet origin HEAD:main \
+            || { git pull --quiet --rebase origin main && git push --quiet origin HEAD:main; } \
+            || echo "::warning::Status konnte nicht gespeichert werden"
