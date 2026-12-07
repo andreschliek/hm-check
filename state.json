@@ -1,0 +1,18 @@
+{
+  "heartbeat": {
+    "day": "2026-12-07",
+    "halbmarathon": 0,
+    "marathon": 13,
+    "push": true,
+    "time": "08:39"
+  },
+  "hm": {},
+  "last_test": {
+    "detail": "Testmeldung: ntfy HTTP 200; Probealarm: ntfy HTTP 200",
+    "mode": "setup",
+    "push_ok": true,
+    "time": "07.12.2026, 08:39 Uhr"
+  },
+  "other_seen": [],
+  "setup_done": true
+}
